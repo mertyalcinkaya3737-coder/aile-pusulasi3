@@ -5,7 +5,6 @@
  import com.google.android.material.textfield.TextInputLayout
  import com.google.firebase.auth.FirebaseAuth
 +import com.google.firebase.auth.FirebaseAuthException
-+import com.google.firebase.auth.FirebaseNetworkException
  import com.google.firebase.firestore.FieldValue
  import com.google.firebase.firestore.FirebaseFirestore
 +import com.google.firebase.firestore.FirebaseFirestoreException
@@ -144,8 +143,7 @@
 +                else -> error.localizedMessage ?: error.errorCode
 +            }
 +        }
-+        if (error is FirebaseNetworkException) return "İnternet bağlantısını kontrol edip tekrar dene."
-+        if (error is FirebaseFirestoreException) {
+++        if (error is FirebaseFirestoreException) {
 +            return when (error.code) {
 +                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
 +                    "Firestore güvenlik kuralları yayımlanmamış veya bu işleme izin vermiyor. firestore.rules dosyasını Firebase'e yayımla."
