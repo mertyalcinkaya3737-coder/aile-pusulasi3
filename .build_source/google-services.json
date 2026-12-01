@@ -14,13 +14,21 @@
       },
       "oauth_client": [
         {
+          "client_id": "880036933891-m64pb8vh1veekfsg66jslu018ucup4sd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ailepusulasi.app",
+            "certificate_hash": "eb019c21d69fda52c1c12ea58a4d23ccc9fb8823"
+          }
+        },
+        {
           "client_id": "880036933891-ou5fmut5ehdftcd7o9ghritt5uc8o8gn.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyDrtXj8waaFUzhjaUARHnshmUU5JLYCoY"
+          "current_key": "AIzaSyDrtXj8waaFUzhjaUARHnshmUUw5JLYCoY"
         }
       ],
       "services": {
