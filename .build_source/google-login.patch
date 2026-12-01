@@ -82,7 +82,19 @@
 +            } catch (error: Exception) {
 +                parentSetupInProgress = false
 +                toast("Google hesabı açılamadı: ${error.localizedMessage ?: "Bilinmeyen hata"}")
-             }
--        )
++            }
 +        }
-     }
++    }
++
++    /**
+@@ -1118,7 +1172,9 @@
+         if (error is FirebaseAuthException) {
+             return when (error.errorCode) {
+                 "ERROR_OPERATION_NOT_ALLOWED" ->
+-                    "Firebase Console > Authentication > Sign-in method bölümünden Anonymous (Anonim) girişini etkinleştir."
++                    "Firebase Console > Authentication > Sign-in method bölümünden ilgili giriş sağlayıcısını etkinleştir."
++                "ERROR_INVALID_CREDENTIAL", "ERROR_INVALID_IDP_RESPONSE" ->
++                    "Google OAuth yapılandırmasını kontrol et. Android uygulamasının SHA-1 parmak izini Firebase'e ekleyip güncel google-services.json dosyasını indir."
+                 "ERROR_NETWORK_REQUEST_FAILED" -> "İnternet bağlantısını kontrol edip tekrar dene."
+                 else -> error.localizedMessage ?: error.errorCode
+             }
