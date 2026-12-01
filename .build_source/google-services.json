@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "880036933891",
+    "project_id": "ailepusulasi-e47cb",
+    "storage_bucket": "ailepusulasi-e47cb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:880036933891:android:3769a169cd0e756bbcb936",
+        "android_client_info": {
+          "package_name": "com.ailepusulasi.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "880036933891-ou5fmut5ehdftcd7o9ghritt5uc8o8gn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDrtXj8waaFUzhjaUARHnshmUU5JLYCoY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "880036933891-ou5fmut5ehdftcd7o9ghritt5uc8o8gn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
