@@ -46,6 +46,27 @@ jobs:
       - name: Add Google account sign-in
         run: patch --batch --forward -p1 < .build_source/google-login.patch
 
+      - name: Add Google sign-in dependencies
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("app/build.gradle.kts")
+          source = path.read_text(encoding="utf-8")
+          anchor = '    implementation("com.google.firebase:firebase-firestore-ktx")'
+          addition = anchor + '''
+
+              // Google account picker and ID-token exchange with Firebase Authentication.
+              implementation("androidx.credentials:credentials:1.3.0")
+              implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+              implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")'''
+          if "androidx.credentials:credentials:1.3.0" not in source:
+              if anchor not in source:
+                  raise SystemExit("Firebase dependency insertion point not found")
+              source = source.replace(anchor, addition, 1)
+              path.write_text(source, encoding="utf-8")
+          PY
+
       - name: Install supplied Firebase OAuth configuration
         run: cp .build_source/google-services.json app/google-services.json
 
