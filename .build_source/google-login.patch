@@ -16,7 +16,7 @@
  import com.ailepusulasi.app.stream.CameraModeActivity
  import com.ailepusulasi.app.stream.StreamSignaling
  import com.ailepusulasi.app.stream.ViewerActivity
-@@ -196,13 +205,67 @@
+@@ -196,8 +205,67 @@
      private fun startParentSetup() {
          if (parentSetupInProgress) return
          parentSetupInProgress = true
