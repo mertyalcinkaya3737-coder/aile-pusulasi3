@@ -16,7 +16,7 @@
  import com.ailepusulasi.app.stream.CameraModeActivity
  import com.ailepusulasi.app.stream.StreamSignaling
  import com.ailepusulasi.app.stream.ViewerActivity
-@@ -196,8 +205,67 @@
+@@ -196,13 +205,67 @@
      private fun startParentSetup() {
          if (parentSetupInProgress) return
          parentSetupInProgress = true
@@ -80,11 +80,13 @@
 +                parentSetupInProgress = false
 +                toast("Google girişi iptal edildi.")
 +            } catch (error: Exception) {
-+                parentSetupInProgress = false
+                 parentSetupInProgress = false
+-                toast("Ebeveyn girişi yapılamadı: ${firebaseErrorMessage(error)}")
 +                toast("Google hesabı açılamadı: ${error.localizedMessage ?: "Bilinmeyen hata"}")
-+            }
+             }
+-        )
 +        }
-+    }
+     }
  
      /**
 @@ -1118,7 +1181,9 @@
