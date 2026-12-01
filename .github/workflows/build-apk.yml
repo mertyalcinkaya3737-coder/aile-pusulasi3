@@ -43,6 +43,16 @@ jobs:
       - name: Apply parent setup and error handling fixes
         run: patch --batch --forward -p1 < .build_source/fix-parent-flow.patch
 
+      - name: Package source snapshot for authentication review
+        run: tar -czf /tmp/ailepusulasi-source-review.tar.gz app settings.gradle.kts build.gradle.kts gradle.properties 2>/dev/null || tar -czf /tmp/ailepusulasi-source-review.tar.gz app settings.gradle.kts build.gradle.kts
+
+      - name: Upload source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: AilePusulasi-source-review
+          path: /tmp/ailepusulasi-source-review.tar.gz
+          retention-days: 2
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
