@@ -40,6 +40,9 @@ jobs:
           test -f settings.gradle.kts
           test -f app/build.gradle.kts
 
+      - name: Apply parent setup and error handling fixes
+        run: patch --batch --forward -p1 < .build_source/fix-parent-flow.patch
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -65,7 +68,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: AilePusulasi-debug-apk
+          name: AilePusulasi-debug-apk-fixed
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

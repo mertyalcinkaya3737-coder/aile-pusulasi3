@@ -1,0 +1,183 @@
+--- a/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
++++ b/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
+@@ -31,8 +31,11 @@
+ import com.google.android.material.textfield.TextInputEditText
+ import com.google.android.material.textfield.TextInputLayout
+ import com.google.firebase.auth.FirebaseAuth
++import com.google.firebase.auth.FirebaseAuthException
++import com.google.firebase.auth.FirebaseNetworkException
+ import com.google.firebase.firestore.FieldValue
+ import com.google.firebase.firestore.FirebaseFirestore
++import com.google.firebase.firestore.FirebaseFirestoreException
+ import com.google.firebase.firestore.ListenerRegistration
+ import com.google.firebase.firestore.Query
+ import com.google.firebase.firestore.SetOptions
+@@ -65,6 +68,7 @@
+     private var notifListener: ListenerRegistration? = null
+     private var geofenceEventListener: ListenerRegistration? = null
+     private var scheduleListener: ListenerRegistration? = null
++    private var parentSetupInProgress = false
+ 
+     private var lastKnownLat: Double? = null
+     private var lastKnownLng: Double? = null
+@@ -191,21 +195,39 @@
+     // ---------------------------------------------------------------------
+ 
+     private fun startParentSetup() {
+-        ensureSignedIn { uid ->
+-            val code = generateSixDigitCode()
+-            val familyRef = db.collection("families").document(code)
+-            familyRef.set(
+-                mapOf(
+-                    "parentUid" to uid,
+-                    "childUid" to null,
+-                    "createdAt" to FieldValue.serverTimestamp()
+-                )
+-            ).addOnSuccessListener {
+-                prefs.edit().putString("role", "parent").putString("familyId", code).apply()
+-                showPairingWait(code)
+-            }.addOnFailureListener {
+-                toast("Aile kaydı oluşturulamadı: ${it.message}")
++        if (parentSetupInProgress) return
++        parentSetupInProgress = true
++        ensureSignedIn(
++            onReady = { uid -> createFamilyRecord(uid) },
++            onFailure = { error ->
++                parentSetupInProgress = false
++                toast("Ebeveyn girişi yapılamadı: ${firebaseErrorMessage(error)}")
+             }
++        )
++    }
++
++    /**
++     * Aile kodunu yeni belge olarak oluşturur. Mevcut Firestore kuralları,
++     * yalnızca yeni aile oluşturulmasına izin verir; var olan bir belgeye set
++     * işlemi update olarak değerlendirilir ve güvenlik kuralları tarafından reddedilir.
++     * Böylece kod çakışması mevcut aile kaydının üzerine yazamaz.
++     */
++    private fun createFamilyRecord(uid: String) {
++        val code = generateSixDigitCode()
++        val familyRef = db.collection("families").document(code)
++        familyRef.set(
++            mapOf(
++                "parentUid" to uid,
++                "childUid" to null,
++                "createdAt" to FieldValue.serverTimestamp()
++            )
++        ).addOnSuccessListener {
++            parentSetupInProgress = false
++            prefs.edit().putString("role", "parent").putString("familyId", code).apply()
++            showPairingWait(code)
++        }.addOnFailureListener { error ->
++            parentSetupInProgress = false
++            toast("Aile kaydı oluşturulamadı: ${firebaseErrorMessage(error)}")
+         }
+     }
+ 
+@@ -237,7 +259,11 @@
+ 
+         familyListener?.remove()
+         familyListener = db.collection("families").document(familyId)
+-            .addSnapshotListener { snap, _ ->
++            .addSnapshotListener { snap, error ->
++                if (error != null) {
++                    toast("Eşleştirme durumu okunamadı: ${firebaseErrorMessage(error)}")
++                    return@addSnapshotListener
++                }
+                 val childUid = snap?.getString("childUid")
+                 if (childUid != null) {
+                     showParentDashboard(familyId)
+@@ -723,7 +749,7 @@
+     }
+ 
+     private fun pairChild(code: String) {
+-        ensureSignedIn { uid ->
++        ensureSignedIn(onReady = { uid ->
+             val ref = db.collection("families").document(code)
+             ref.get().addOnSuccessListener { snap ->
+                 if (!snap.exists()) {
+@@ -745,8 +771,10 @@
+                 }.addOnFailureListener {
+                     toast("Eşleştirme başarısız: ${it.message}")
+                 }
++            }.addOnFailureListener {
++                toast("Aile kodu okunamadı: ${firebaseErrorMessage(it)}")
+             }
+-        }
++        })
+     }
+ 
+     private fun requestChildPermissions() {
+@@ -1067,15 +1095,48 @@
+         return h to m
+     }
+ 
+-    private fun ensureSignedIn(onReady: (uid: String) -> Unit) {
++    private fun ensureSignedIn(
++        onReady: (uid: String) -> Unit,
++        onFailure: (Exception) -> Unit = { error ->
++            toast("Giriş başarısız: ${firebaseErrorMessage(error)}")
++        }
++    ) {
+         val current = auth.currentUser
+         if (current != null) {
+             onReady(current.uid)
+             return
+         }
+         auth.signInAnonymously()
+-            .addOnSuccessListener { result -> result.user?.uid?.let(onReady) }
+-            .addOnFailureListener { toast("Giriş başarısız: ${it.message}") }
++            .addOnSuccessListener { result ->
++                val uid = result.user?.uid
++                if (uid != null) onReady(uid)
++                else onFailure(IllegalStateException("Firebase kullanıcı kimliği alınamadı."))
++            }
++            .addOnFailureListener { onFailure(it) }
++    }
++
++    private fun firebaseErrorMessage(error: Exception): String {
++        if (error is FirebaseAuthException) {
++            return when (error.errorCode) {
++                "ERROR_OPERATION_NOT_ALLOWED" ->
++                    "Firebase Console > Authentication > Sign-in method bölümünden Anonymous (Anonim) girişini etkinleştir."
++                "ERROR_NETWORK_REQUEST_FAILED" -> "İnternet bağlantısını kontrol edip tekrar dene."
++                else -> error.localizedMessage ?: error.errorCode
++            }
++        }
++        if (error is FirebaseNetworkException) return "İnternet bağlantısını kontrol edip tekrar dene."
++        if (error is FirebaseFirestoreException) {
++            return when (error.code) {
++                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
++                    "Firestore güvenlik kuralları yayımlanmamış veya bu işleme izin vermiyor. firestore.rules dosyasını Firebase'e yayımla."
++                FirebaseFirestoreException.Code.UNAVAILABLE ->
++                    "Firestore sunucusuna ulaşılamıyor. İnternet bağlantısını kontrol et."
++                FirebaseFirestoreException.Code.FAILED_PRECONDITION ->
++                    "Firestore yapılandırması veya gerekli veritabanı dizini eksik. Firebase ayarlarını kontrol et."
++                else -> error.localizedMessage ?: error.code.name
++            }
++        }
++        return error.localizedMessage ?: "Bilinmeyen hata"
+     }
+ 
+     private fun generateSixDigitCode(): String = (100000..999999).random().toString()
+--- a/app/src/main/java/com/ailepusulasi/app/BlockedAccessActivity.kt
++++ b/app/src/main/java/com/ailepusulasi/app/BlockedAccessActivity.kt
+@@ -20,7 +20,7 @@
+         }
+         val blockedPackage = intent.getStringExtra("blockedPackage") ?: ""
+         val blockReason = intent.getStringExtra("blockReason")
+-            ?: "$blockedPackage uygulaması ebeveyniniz tarafından kısıtlandı."
++            ?: "\"$blockedPackage\" uygulaması ebeveyniniz tarafından kısıtlandı."
+ 
+         layout.addView(
+             TextView(this).apply {
+--- a/app/src/main/java/com/ailepusulasi/app/AppBlockerService.kt
++++ b/app/src/main/java/com/ailepusulasi/app/AppBlockerService.kt
+@@ -98,7 +98,7 @@
+         }
+ 
+         if (pkg in blockedPackages) {
+-            showBlockScreen(pkg, "\$pkg uygulaması ebeveyniniz tarafından kısıtlandı.")
++            showBlockScreen(pkg, "\"$pkg\" uygulaması ebeveyniniz tarafından kısıtlandı.")
+             return
+         }
