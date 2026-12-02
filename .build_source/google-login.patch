@@ -1,6 +1,6 @@
 --- a/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
 +++ b/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
-@@ -22,6 +22,15 @@
+@@ -22,6 +22,17 @@
  import androidx.activity.result.contract.ActivityResultContracts
  import androidx.appcompat.app.AppCompatActivity
  import androidx.core.content.ContextCompat
@@ -9,14 +9,16 @@
 +import androidx.credentials.CustomCredential
 +import androidx.credentials.GetCredentialRequest
 +import androidx.credentials.exceptions.GetCredentialCancellationException
++import androidx.credentials.exceptions.NoCredentialException
 +import com.google.android.libraries.identity.googleid.GetGoogleIdOption
++import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 +import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 +import com.google.firebase.auth.GoogleAuthProvider
 +import kotlinx.coroutines.launch
  import com.ailepusulasi.app.stream.CameraModeActivity
  import com.ailepusulasi.app.stream.StreamSignaling
  import com.ailepusulasi.app.stream.ViewerActivity
-@@ -196,13 +205,67 @@
+@@ -196,6 +207,81 @@
      private fun startParentSetup() {
          if (parentSetupInProgress) return
          parentSetupInProgress = true
@@ -24,8 +26,8 @@
 -            onReady = { uid -> createFamilyRecord(uid) },
 -            onFailure = { error ->
 +
-+        // Ebeveyn hesabı Google ile açılır. Çocuk cihazının mevcut anonim
-+        // eşleştirme akışı aşağıdaki ensureSignedIn() içinde aynen korunur.
++        // Ebeveyn cihazında Google hesabını doğrudan seçtir.
++        // Çocuk cihazının anonim eşleştirme akışı aşağıda korunur.
 +        val currentUser = auth.currentUser
 +        if (currentUser != null && !currentUser.isAnonymous) {
 +            createFamilyRecord(currentUser.uid)
@@ -35,23 +37,34 @@
 +        val webClientId = getString(com.ailepusulasi.app.R.string.default_web_client_id)
 +        if (webClientId.isBlank()) {
 +            parentSetupInProgress = false
-+            toast("Google OAuth istemci kimliği bulunamadı. Firebase google-services.json dosyasını kontrol et.")
++            toast("Google OAuth istemci kimliği bulunamadı. Firebase yapılandırmasını kontrol et.")
 +            return
 +        }
 +
-+        val googleOption = GetGoogleIdOption.Builder()
-+            .setServerClientId(webClientId)
-+            .setFilterByAuthorizedAccounts(false)
-+            .setAutoSelectEnabled(false)
-+            .build()
-+        val request = GetCredentialRequest.Builder()
-+            .addCredentialOption(googleOption)
-+            .build()
-+
 +        lifecycleScope.launch {
 +            try {
-+                val result = CredentialManager.create(this@MainActivity)
-+                    .getCredential(this@MainActivity, request)
++                val credentialManager = CredentialManager.create(this@MainActivity)
++                val googleOption = GetGoogleIdOption.Builder()
++                    .setServerClientId(webClientId)
++                    .setFilterByAuthorizedAccounts(false)
++                    .setAutoSelectEnabled(false)
++                    .build()
++                val request = GetCredentialRequest.Builder()
++                    .addCredentialOption(googleOption)
++                    .build()
++
++                // Önce kayıtlı hesap önerilerini dene. Hesap bulunmazsa
++                // açık "Sign in with Google" düğme akışını başlat.
++                val result = try {
++                    credentialManager.getCredential(this@MainActivity, request)
++                } catch (_: NoCredentialException) {
++                    val signInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
++                    val buttonRequest = GetCredentialRequest.Builder()
++                        .addCredentialOption(signInOption)
++                        .build()
++                    credentialManager.getCredential(this@MainActivity, buttonRequest)
++                }
++
 +                val credential = result.credential
 +                if (credential !is CustomCredential ||
 +                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -79,16 +92,17 @@
 +            } catch (_: GetCredentialCancellationException) {
 +                parentSetupInProgress = false
 +                toast("Google girişi iptal edildi.")
++            } catch (_: NoCredentialException) {
++                parentSetupInProgress = false
++                toast("Bu cihazda kullanılabilir Google hesabı bulunamadı. Telefona Google hesabı ekleyip tekrar dene.")
 +            } catch (error: Exception) {
-                 parentSetupInProgress = false
--                toast("Ebeveyn girişi yapılamadı: ${firebaseErrorMessage(error)}")
-+                toast("Google hesabı açılamadı: ${error.localizedMessage ?: "Bilinmeyen hata"}")
-             }
--        )
++                parentSetupInProgress = false
++                toast("Google girişi açılamadı: ${error.localizedMessage ?: "Bilinmeyen hata"}")
++            }
 +        }
-     }
- 
-     /**
++    }
++
++    /**
 @@ -1118,7 +1181,9 @@
          if (error is FirebaseAuthException) {
              return when (error.errorCode) {
