@@ -70,6 +70,16 @@ jobs:
       - name: Install supplied Firebase OAuth configuration
         run: cp .build_source/google-services.json app/google-services.json
 
+      - name: Package source snapshot for account-flow review
+        run: tar -czf /tmp/ailepusulasi-review.tar.gz app settings.gradle.kts build.gradle.kts gradle.properties
+
+      - name: Upload source snapshot for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: AilePusulasi-account-flow-review
+          path: /tmp/ailepusulasi-review.tar.gz
+          retention-days: 1
+
       - name: Use stable debug signing certificate
         shell: bash
         run: |
