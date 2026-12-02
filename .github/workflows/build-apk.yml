@@ -60,30 +60,18 @@ jobs:
           from pathlib import Path
           activity = Path("app/src/main/java/com/ailepusulasi/app/MainActivity.kt")
           source = activity.read_text(encoding="utf-8")
-          old = '''        val current = auth.currentUser
-                  if (current != null) {
-                      onReady(current.uid)
-                      return
-                  }
-                  auth.signInAnonymously()
-                      .addOnSuccessListener { result ->
-                          val uid = result.user?.uid
-                          if (uid != null) onReady(uid)
-                          else onFailure(IllegalStateException("Firebase kullanıcı kimliği alınamadı."))
-                      }
-                      .addOnFailureListener { onFailure(it) }
-          '''
-          new = '''        val current = auth.currentUser
+          method_start = source.index("    private fun ensureSignedIn(")
+          body_start = source.index("        val current = auth.currentUser", method_start)
+          method_end = source.index("\n    }\n", body_start)
+          replacement = '''        val current = auth.currentUser
                   if (current != null) {
                       onReady(current.uid)
                   } else {
                       onFailure(IllegalStateException("Önce e-posta ve şifrenle giriş yapmalısın."))
-                  }
-          '''
-          if old not in source:
-              raise SystemExit("Expected auth fallback block was not found; refusing a partial edit.")
-          activity.write_text(source.replace(old, new, 1), encoding="utf-8")
-          
+                  }'''
+          source = source[:body_start] + replacement + source[method_end:]
+          activity.write_text(source, encoding="utf-8")
+
           gradle = Path("app/build.gradle.kts")
           config = gradle.read_text(encoding="utf-8")
           if "versionCode = 1" not in config or 'versionName = "1.0"' not in config:
