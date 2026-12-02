@@ -47,7 +47,11 @@ jobs:
         run: patch --batch --forward -p1 < .build_source/google-login.patch
 
       - name: Add email and password parent accounts
-        run: patch --batch --forward -p1 < .build_source/email-auth.patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode .build_source/email-auth.patch.gz.b64 | gzip --decompress > /tmp/email-auth.patch
+          patch --batch --forward -p1 < /tmp/email-auth.patch
 
       - name: Install supplied Firebase OAuth configuration
         run: cp .build_source/google-services.json app/google-services.json
