@@ -1,0 +1,202 @@
+--- a/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
++++ b/app/src/main/java/com/ailepusulasi/app/MainActivity.kt
+@@ -195,14 +195,10 @@
+ 
+     private fun startParentSetup() {
+         if (parentSetupInProgress) return
+-        parentSetupInProgress = true
+-        ensureSignedIn(
+-            onReady = { uid -> createFamilyRecord(uid) },
+-            onFailure = { error ->
+-                parentSetupInProgress = false
+-                toast("Ebeveyn girişi yapılamadı: ${firebaseErrorMessage(error)}")
+-            }
+-        )
++        showEmailAuthScreen("parent") { uid ->
++            parentSetupInProgress = true
++            createFamilyRecord(uid)
++        }
+     }
+ 
+     /**
+@@ -728,6 +724,10 @@
+     // ---------------------------------------------------------------------
+ 
+     private fun startChildSetup() {
++        showEmailAuthScreen("child") { showChildPairingScreen() }
++    }
++
++    private fun showChildPairingScreen() {
+         container.removeAllViews()
+         container.addView(createHeaderBanner(
+             badge = "CİHAZ EŞLEŞTİRME",
+@@ -738,15 +738,151 @@
+         val codeInput = outlinedInput("6 haneli aile kodu (ör. 123456)", InputType.TYPE_CLASS_NUMBER)
+         addCardSection {
+             addView(cardTitle("Aile Kodu ile Eşleştir"))
++            addView(cardBody("Önce çocuk hesabınla giriş yap. Ardından ebeveynin verdiği aile kodunu gir."))
+             addView(codeInput.first)
+             addView(space(12))
+             addView(primaryButton("Cihazı Eşleştir", colorTeal) {
+                 val code = codeInput.second.text.toString().trim()
+                 if (code.length == 6) pairChild(code) else toast("6 haneli kodu girin")
+             })
++            addView(space(8))
++            addView(tonalButton("Başa Dön", colorTextSecondary, colorPrimarySoft) {
++                auth.signOut()
++                showRoleSelection()
++            })
++        }
++    }
++
++    // ---------------------------------------------------------------------
++    // E-posta / Şifre Hesabı
++    // ---------------------------------------------------------------------
++
++    private fun showEmailAuthScreen(role: String, onAuthenticated: (String) -> Unit) {
++        container.removeAllViews()
++        val isParent = role == "parent"
++        container.addView(createHeaderBanner(
++            badge = if (isParent) "EBEVEYN HESABI" else "ÇOCUK HESABI",
++            title = if (isParent) "Ebeveyn Girişi" else "Çocuk Girişi",
++            subtitle = "E-posta adresin ve şifrenle güvenli hesabını oluştur veya mevcut hesabına giriş yap."
++        ))
++
++        val emailInput = outlinedInput(
++            "E-posta adresi",
++            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
++        )
++        val passwordInput = outlinedInput(
++            "Şifre (en az 6 karakter)",
++            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
++        )
++        lateinit var createButton: MaterialButton
++        lateinit var loginButton: MaterialButton
++        createButton = primaryButton("Hesap Oluştur", if (isParent) colorPrimary else colorTeal) {
++            submitEmailAuth(true, emailInput.second.text?.toString().orEmpty(),
++                passwordInput.second.text?.toString().orEmpty(), createButton, loginButton,
++                onAuthenticated)
++        }
++        loginButton = tonalButton("Giriş Yap", colorTeal, colorTealSoft) {
++            submitEmailAuth(false, emailInput.second.text?.toString().orEmpty(),
++                passwordInput.second.text?.toString().orEmpty(), createButton, loginButton,
++                onAuthenticated)
++        }
++        addCardSection {
++            addView(cardTitle(if (isParent) "Ebeveyn hesabı" else "Çocuk hesabı"))
++            addView(cardBody(if (isParent)
++                "Hesap oluşturduğunda sana özel aile eşleştirme kodu üretilecek."
++            else
++                "Çocuk hesabı, ebeveynin aile koduyla eşleştirilecek. Bu uygulamada bir çocuk cihazı eşleştirilir."))
++            addView(emailInput.first)
++            addView(space(10))
++            addView(passwordInput.first)
++            addView(space(14))
++            addView(createButton)
++            addView(space(8))
++            addView(loginButton)
++            addView(space(8))
++            addView(tonalButton("Şifremi Unuttum", colorPrimary, colorPrimarySoft) {
++                val email = emailInput.second.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
++                if (!email.contains("@") || !email.substringAfter("@").contains(".")) {
++                    toast("Şifre sıfırlamak için geçerli e-posta adresini yaz.")
++                } else {
++                    auth.sendPasswordResetEmail(email)
++                        .addOnSuccessListener { toast("Şifre sıfırlama bağlantısı e-posta adresine gönderildi.") }
++                        .addOnFailureListener { toast(emailAuthErrorMessage(it)) }
++                }
++            })
++            addView(space(8))
++            addView(tonalButton("Rol Seçimine Dön", colorTextSecondary, colorPrimarySoft) {
++                auth.signOut()
++                showRoleSelection()
++            })
++        }
++    }
++
++    private fun submitEmailAuth(
++        createAccount: Boolean,
++        rawEmail: String,
++        rawPassword: String,
++        createButton: MaterialButton,
++        loginButton: MaterialButton,
++        onAuthenticated: (String) -> Unit
++    ) {
++        val email = rawEmail.trim().lowercase(Locale.ROOT)
++        val password = rawPassword
++        if (!email.contains("@") || !email.substringAfter("@").contains(".")) {
++            toast("Geçerli bir e-posta adresi gir.")
++            return
++        }
++        if (password.length < 6) {
++            toast("Şifre en az 6 karakter olmalı.")
++            return
++        }
++
++        createButton.isEnabled = false
++        loginButton.isEnabled = false
++
++        val currentUser = auth.currentUser
++        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
++        val task = when {
++            createAccount && currentUser?.isAnonymous == true ->
++                currentUser.linkWithCredential(credential)
++            createAccount -> auth.createUserWithEmailAndPassword(email, password)
++            else -> auth.signInWithEmailAndPassword(email, password)
++        }
++        task.addOnSuccessListener { result ->
++            val uid = result.user?.uid
++            if (uid == null) {
++                createButton.isEnabled = true
++                loginButton.isEnabled = true
++                toast("Hesap açıldı ancak kullanıcı kimliği alınamadı. Tekrar giriş yap.")
++            } else {
++                createButton.isEnabled = true
++                loginButton.isEnabled = true
++                onAuthenticated(uid)
++            }
++        }.addOnFailureListener { error ->
++            createButton.isEnabled = true
++            loginButton.isEnabled = true
++            toast(emailAuthErrorMessage(error))
+         }
+     }
+ 
++    private fun emailAuthErrorMessage(error: Exception): String {
++        if (error is FirebaseAuthException) {
++            return when (error.errorCode) {
++                "ERROR_EMAIL_ALREADY_IN_USE" -> "Bu e-posta zaten kayıtlı. Giriş Yap düğmesini kullan."
++                "ERROR_INVALID_EMAIL" -> "E-posta adresinin biçimini kontrol et."
++                "ERROR_WEAK_PASSWORD" -> "Şifre en az 6 karakter olmalı."
++                "ERROR_USER_NOT_FOUND", "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
++                    "E-posta veya şifre hatalı. Bilgileri kontrol et ya da şifreni sıfırla."
++                "ERROR_OPERATION_NOT_ALLOWED" -> "Firebase Console > Authentication bölümünde E-posta/Şifre sağlayıcısını etkinleştir."
++                "ERROR_TOO_MANY_REQUESTS" -> "Çok fazla deneme yapıldı. Bir süre sonra tekrar dene."
++                "ERROR_NETWORK_REQUEST_FAILED" -> "İnternet bağlantını kontrol edip tekrar dene."
++                else -> error.localizedMessage ?: error.errorCode
++            }
++        }
++        return error.localizedMessage ?: "Hesap işlemi tamamlanamadı. Tekrar dene."
++    }
++
+     private fun pairChild(code: String) {
+         ensureSignedIn(onReady = { uid ->
+             val ref = db.collection("families").document(code)
+@@ -1103,15 +1239,9 @@
+         val current = auth.currentUser
+         if (current != null) {
+             onReady(current.uid)
+-            return
++        } else {
++            onFailure(IllegalStateException("Önce e-posta ve şifrenle giriş yapmalısın."))
+         }
+-        auth.signInAnonymously()
+-            .addOnSuccessListener { result ->
+-                val uid = result.user?.uid
+-                if (uid != null) onReady(uid)
+-                else onFailure(IllegalStateException("Firebase kullanıcı kimliği alınamadı."))
+-            }
+-            .addOnFailureListener { onFailure(it) }
+     }
+ 
+     private fun firebaseErrorMessage(error: Exception): String {
