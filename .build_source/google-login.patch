@@ -102,8 +102,8 @@
 +        }
 +    }
 +
-+    /**
-@@ -1118,7 +1181,9 @@
+     /**
+@@ -1118,7 +1195,9 @@
          if (error is FirebaseAuthException) {
              return when (error.errorCode) {
                  "ERROR_OPERATION_NOT_ALLOWED" ->
